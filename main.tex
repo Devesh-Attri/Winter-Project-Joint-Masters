@@ -1,0 +1,417 @@
+%% NeurIPS 2026 format - Weekly Progress Report
+%% Week 1: Exploratory Data Analysis
+%% Project: Predicting Fruit Brix from Multispectral Readings
+%% Author : Devesh Attri (Joint M.Sc. Data Science and AI, IITM & UoB)
+%% Guide  : Prof. Nirav Bhatt, IIT Madras
+%% Date   : 29 November 2026
+
+\documentclass{article}
+
+% NeurIPS 2026 style -- preprint option shows author names, removes line numbers, and unhides ack
+\usepackage[preprint]{neurips_2026}
+
+% Packages exactly as listed in neurips_2026.tex template
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+
+% Additional packages needed for our content
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{float}
+
+\title{Week 1 Progress Report: Exploratory Data Analysis for\\
+Predicting Fruit Brix from Multispectral Readings}
+
+
+\author{%
+  Devesh Attri \\
+  Joint M.Sc.\ in Data Science and Artificial Intelligence \\
+  IIT Madras \& University of Bristol \\
+  \texttt{21f3002718@ds.study.iitm.ac.in} \\
+  \And
+  \emph{Guide:} Prof.\ Nirav Bhatt \\
+  Department of Chemical Engineering \\
+  Indian Institute of Technology Madras \\
+  Chennai, India 600036 \\
+}
+
+\begin{document}
+
+
+\maketitle
+
+
+\begin{abstract}
+This report summarises the work completed during the first week of the winter
+research internship. The project looks at whether the Brix value of guava and
+mango can be estimated from 18-channel near-infrared multispectral readings.
+This week was mainly spent on \textbf{Exploratory Data Analysis (EDA)}. I loaded
+the 442 subsample files, checked the data for common issues, looked through the
+available reference scans, and explored the Brix values and raw spectral
+readings for the six varieties. Model development has not started yet and is
+planned for the next two weeks.
+\end{abstract}
+
+\section{Introduction and project background}
+
+The aim of this project is to build and evaluate regression models that can
+estimate a fruit's Brix value from near-infrared (NIR) multispectral readings.
+Brix represents the total soluble solids in a fruit, mainly sugars, and is
+commonly used as an indicator of fruit quality. It is usually measured by
+testing the fruit directly. Using spectral readings could provide a way to
+estimate this value without damaging the fruit.
+
+The dataset provided by Prof.\ Nirav Bhatt contains guava and mango samples
+measured with a handheld 18-channel NIR spectrophotometer. The instrument
+records intensity values at 18 wavelengths, ranging from 410\,nm to 940\,nm.
+White and dark reference scans were also collected. These scans will be used
+later to convert the raw readings into optical-density features and account
+for some variation in the instrument readings.
+
+This report covers the initial data checks and exploration carried out before
+starting the modelling work.
+
+\section{Dataset description}
+
+\subsection{Folder structure and file naming}
+The dataset root contains three directories:
+
+\begin{itemize}
+  \item \texttt{Guava/} -- 326 CSV files, one per fruit subsample.
+  \item \texttt{Mango/} -- 116 CSV files, one per fruit subsample.
+  \item \texttt{reference/} -- 18 CSV files: 9 white and 9 dark reference scans.
+\end{itemize}
+
+Each fruit CSV is named following the convention
+\texttt{<Variety>\_\_fruit\_<ID>\_\_subsample\_<N>.csv}.
+Different subsample numbers with the same fruit ID correspond to different sides
+of the same physical fruit.
+
+\subsection{CSV contents}
+Each fruit CSV normally contains 30 rows, one per repeated spectral reading of
+the same subsample.  The key fields used in this week's analysis are:
+
+\begin{itemize}
+  \item \textbf{A, B, C, D, E, F, G, H, R, I, S, J, T, U, V, W, K, L} --
+    18 raw intensity channels at 410--940\,nm (order fixed by the project
+    specification; see Table~\ref{tab:wavelengths}).
+  \item \textbf{brix\_value} -- continuous target in ${}^\circ$Brix, constant
+    within each file.
+  \item \textbf{variant} -- source variety label (original wording from the
+    instrument export).
+  \item \textbf{received\_at}, \textbf{device\_id}, \textbf{channel\_id} --
+    acquisition metadata used for reference-scan matching.
+\end{itemize}
+
+\begin{table}[H]
+  \caption{Instrument channel letter to wavelength mapping.
+           The letter order is fixed by the instrument export, not by wavelength.}
+  \label{tab:wavelengths}
+  \centering
+  \small
+  \begin{tabular}{cccccccccc}
+    \toprule
+    Ch. & nm & Ch. & nm & Ch. & nm & Ch. & nm & Ch. & nm \\
+    \midrule
+    A & 410 & B & 435 & C & 460 & D & 485 & E & 510 \\
+    F & 535 & G & 560 & H & 585 & R & 610 & I & 645 \\
+    S & 680 & J & 705 & T & 730 & U & 760 & V & 810 \\
+    W & 860 & K & 900 & L & 940 &  &  &  &  \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Variety harmonisation}
+The project specification notes that filenames normalize some variety names.
+In particular, \emph{White} and \emph{White guava} inside the Guava folder refer
+to the same variety; similarly, \emph{Thailand guava} and \emph{Thai guava} are
+treated as one, and \emph{Indian} maps to \emph{Indian guava}.  The same
+harmonisation was applied during loading.  Table~\ref{tab:variety_counts}
+summarises the resulting dataset.
+
+\begin{table}[H]
+  \caption{Dataset composition after variety harmonisation. Indian guava and Thai
+           guava are under-represented and results for these varieties should be
+           treated with caution.}
+  \label{tab:variety_counts}
+  \centering
+  \begin{tabular}{llrr}
+    \toprule
+    Fruit type & Variety (harmonised) & Fruits & Subsamples \\
+    \midrule
+    \multirow{4}{*}{Guava}
+      & Red guava    & 67 & 136 \\
+      & White guava  & 88 & 177 \\
+      & Thai guava   &  4 &  11 \\
+      & Indian guava &  1 &   2 \\
+    \midrule
+    \multirow{2}{*}{Mango}
+      & Neelam   & 27 &  54 \\
+      & Totapuri & 26 &  62 \\
+    \midrule
+    \textbf{Total} & & \textbf{213} & \textbf{442} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Data quality checks}
+
+I started by checking the loaded files for a few basic data-quality issues:
+
+\begin{itemize}
+    \item \textbf{Missing values:}
+    The 18 spectral channels and the \texttt{brix\_value} column did not contain any missing values.
+
+    \item \textbf{Duplicate files:}
+    I did not find any duplicate source files.
+
+    \item \textbf{Brix consistency within a file:}
+    Each CSV represents one subsample, so its Brix value should remain the same across repeated readings. I checked all files and found no cases where the value changed within a file. The target is therefore consistent at the subsample level.
+
+    \item \textbf{Implausible intensities:}
+    All raw channel readings were positive, with no zero or negative intensities found in the fruit files. This is an initial check, as the values will need further examination during preprocessing. As mentioned in the project brief, negative optical-density values can occur after white-referencing if a sample reading is higher than its matched white reference. I will check for these cases when the reference-based features are created in Week~2.
+
+    \item \textbf{Reference scan inventory:}
+    There are nine white scans and nine dark scans, dated between 2026-08-01 and 2026-09-09. They cover two device IDs and two channel IDs. The fruit measurements range from 2026-07-30 to 2026-09-28 and were collected using both devices. In Week~2, I will match each subsample with the appropriate reference using its device ID, channel ID, and the latest available reference scan taken before the fruit measurement.
+\end{itemize}
+
+\section{Exploratory data analysis}
+
+\subsection{Brix target distribution}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\linewidth]{plots/fig1_brix_distribution.png}
+  \hfill
+  \includegraphics[width=0.48\linewidth]{plots/fig2_brix_boxplot.png}
+  \caption{Brix (${}^\circ$Brix) distributions across the six fruit varieties.
+           \emph{Left:} Histograms by variety. \emph{Right:} Box plots sorted by
+           median. The gap between mango and guava ranges is clearly visible.}
+  \label{fig:brix_dist}
+\end{figure}
+
+The two plots in Figure~\ref{fig:brix_dist} show how Brix values are spread
+across the varieties. A few patterns stood out during this comparison:
+
+\begin{itemize}
+  \item \textbf{Difference between mango and guava:} The mango samples have
+    higher Brix values overall. Neelam ranges from 18.4 to 30.1\,${}^\circ$Brix
+    (mean 25.7), while Totapuri ranges from 10.9 to 21.5 (mean 16.7). The
+    corresponding ranges for Red guava and White guava are 7.1--12.1 (mean 9.5)
+    and 5.5--16.7 (mean 12.5). This gap will matter when deciding whether to
+    train one model for both fruit types or analyse them separately.
+
+  \item \textbf{Differences among guava varieties:} Red, White, and Thai
+    guava have some overlap, but their distributions are not identical. There
+    are only two Indian guava subsamples, with a mean of
+    6.25\,${}^\circ$Brix, so this group is too small for a meaningful
+    comparison.
+
+  \item \textbf{Neelam mango spread:} Neelam has a fairly wide range of
+    values (standard deviation 2.80), including a few samples above
+    29\,${}^\circ$Brix.
+
+  \item \textbf{Limited samples for some varieties:} Indian guava has only
+    two subsamples and Thai guava has eleven. Any results for these groups
+    should be interpreted carefully, as the sample counts are small.
+\end{itemize}
+
+Table~\ref{tab:brix_stats} provides descriptive statistics for each variety.
+
+\begin{table}[H]
+  \caption{Brix (${}^\circ$Brix) descriptive statistics per variety, sorted by mean.}
+  \label{tab:brix_stats}
+  \centering
+  \small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Variety & $n$ & Mean & Std & Min & Median & Max \\
+    \midrule
+    Indian guava &   2 &  6.25 & 0.35 &  6.00 &  6.25 &  6.50 \\
+    Thai guava   &  11 &  8.09 & 0.93 &  6.90 &  7.60 &  9.30 \\
+    Red guava    & 136 &  9.48 & 1.22 &  7.10 &  9.40 & 12.10 \\
+    White guava  & 177 & 12.48 & 1.82 &  5.50 & 12.70 & 16.70 \\
+    Totapuri     &  62 & 16.71 & 2.26 & 10.90 & 16.65 & 21.46 \\
+    Neelam       &  54 & 25.69 & 2.80 & 18.39 & 26.16 & 30.10 \\
+    \midrule
+    \textbf{All} & \textbf{442} & -- & -- & \textbf{5.50} & -- & \textbf{30.10} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Raw spectral profiles}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\linewidth]{plots/fig3_mean_spectra.png}
+  \hfill
+  \includegraphics[width=0.48\linewidth]{plots/fig4_individual_spectra.png}
+  \caption{Raw mean-intensity spectra (average of 30 readings per subsample).
+           \emph{Left:} Mean spectrum per variety. \emph{Right:} Ten randomly
+           selected individual subsample spectra per fruit type.}
+  \label{fig:spectra}
+\end{figure}
+
+For the spectral plots, I averaged the 30 readings in each CSV to get one
+18-channel spectrum for every subsample. The resulting profiles are shown in
+Figure~\ref{fig:spectra}. A few differences can be seen:
+
+\begin{itemize}
+  \item \textbf{Similar profiles among guava varieties:} Red, White, and Thai
+    guava have broadly similar spectral shapes. Their readings show a peak
+    around channel R (610\,nm) and lower values towards the 860--940\,nm end.
+    The overall intensity still differs between varieties, which may partly be
+    related to differences in fruit-surface colour.
+
+  \item \textbf{Mango and guava profiles differ:} Neelam and Totapuri
+    generally have higher raw intensities than guava, particularly between
+    410 and 560\,nm. The difference may be related to the optical properties
+    of their skin and flesh, although this needs further investigation.
+
+  \item \textbf{Variation between subsamples:} The individual spectra in
+    Figure~\ref{fig:spectra} (right panel) vary across several channels, particularly in
+    the visible range. Some of this variation may come from differences between
+    fruits and between the measured sides of the same fruit, such as maturity
+    and surface characteristics.
+
+  \item \textbf{Response at 535\,nm:} Many guava spectra show a relatively
+    high reading at channel F (535\,nm). This feature is worth checking further
+    during the reference-correction stage; its cause cannot be confirmed from
+    the raw plots alone.
+\end{itemize}
+
+\subsection{Channel correlations}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\linewidth]{plots/fig5_channel_correlation.png}
+  \caption{Pearson correlation between spectral channels, separately for Guava
+    (left) and Mango (right).  Channels are labelled by wavelength (nm).}
+  \label{fig:corr}
+\end{figure}
+
+Figure~\ref{fig:corr} shows the inter-channel correlation matrices.  Strong
+positive correlations exist between neighbouring wavelengths, as expected from
+physical smoothness of NIR spectra.  Notably, in the guava dataset channels in
+the visible range (410--560\,nm) form one correlated block, and channels in the
+NIR range (730--940\,nm) form another.  The channel at 610\,nm (R) bridges the
+two regions but is less correlated with both.  This high multicollinearity
+motivates the use of dimensionality-reduction methods such as PLS or PCR for
+modelling, rather than ordinary least squares.
+
+\subsection{Channel--Brix correlations}
+
+Table~\ref{tab:brix_corr} lists the Pearson correlation between each raw
+channel and Brix, using all 442 subsamples. The correlations are weak, with
+absolute values below 0.3. One reason may be that guava and mango have quite
+different Brix ranges. When both are analysed together, this difference can
+hide relationships that may exist within an individual fruit type or variety.
+I plan to revisit these relationships after white-referencing the readings in
+Week~2.
+
+\begin{table}[H]
+  \caption{Pearson correlation of raw channel intensity with Brix (all 442
+    subsamples pooled). Channels sorted by correlation value. All values are
+    weak ($|r|<0.3$) because pooling two fruit types dominates the variance.}
+  \label{tab:brix_corr}
+  \centering
+  \small
+  \begin{tabular}{lc lc lc}
+    \toprule
+    Channel (nm) & $r$ & Channel (nm) & $r$ & Channel (nm) & $r$ \\
+    \midrule
+    E (510) & $-0.287$ & B (435) & $-0.096$ & J (705) & $ 0.078$ \\
+    F (535) & $-0.255$ & L (940) & $-0.090$ & K (900) & $ 0.079$ \\
+    D (485) & $-0.186$ & R (610) & $-0.031$ & H (585) & $ 0.095$ \\
+    C (460) & $-0.160$ & S (680) & $-0.019$ & I (645) & $ 0.132$ \\
+    T (730) & $-0.113$ & W (860) & $-0.019$ & A (410) & $ 0.136$ \\
+    U (760) & $-0.113$ & V (810) & $ 0.022$ &         &         \\
+            &          & G (560) & $ 0.032$ &         &         \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The negative correlations in the 460--540\,nm range are partly explained by the
+higher guava intensities in that region combined with guava's lower Brix.  After
+within-type or within-variety analysis, channel-Brix relationships are expected
+to look different.
+
+\subsection{Subsamples per fruit}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{plots/fig7_subsamples_per_fruit.png}
+  \caption{Distribution of the number of subsamples per individual fruit.}
+  \label{fig:subsamples_per_fruit}
+\end{figure}
+
+As shown in Figure~\ref{fig:subsamples_per_fruit}, most fruits have two
+subsamples, usually representing the two measured sides. A few fruits have
+three or more. This needs to be considered during model evaluation: subsamples
+from the same fruit must not be split between training and testing. Otherwise,
+the model could be tested on a side of a fruit it has already seen during
+training. The project brief refers to this as \emph{fruit-grouped}
+cross-validation.
+
+\section{Reference scan structure}
+
+There are 18 files in the \texttt{reference/} folder. Their names indicate
+whether the scan is white or dark, the date, and the device and channel IDs.
+For example, a file may be named
+\texttt{white\_2026-08-05\_device\_1\_channel\_1.csv}. The reference files
+also follow the 30-row format used for the fruit measurements.
+
+The available white-reference scans cover the following dates and devices:
+\begin{itemize}
+    \item 2026-08-01: Devices 1 and 2
+    \item 2026-08-05: Device 1
+    \item 2026-08-06: Device 1
+    \item 2026-08-10: Device 1
+    \item 2026-08-13: Device 2
+    \item 2026-09-08: Device 1
+    \item 2026-09-09: Devices 1 and 2
+\end{itemize}
+
+The project brief gives the following formula for white-referencing:
+\begin{equation}
+  A^{(W)}_{s\lambda} = -\log_{10}\!\left(\frac{\bar{I}_{s\lambda}}{\bar{W}_{s\lambda}}\right),
+  \label{eq:wr}
+\end{equation}
+Here, $\bar{I}_{s\lambda}$ is the average intensity for subsample $s$ at wavelength $\lambda$, and $\bar{W}_{s\lambda}$ is the average intensity from its matched white reference. Both values must be positive for the calculation to be valid. I plan to match scans using \texttt{device\_id} and
+\texttt{channel\_id}, selecting the most recent white scan taken before the fruit measurement. This is the nearest-preceding rule described in the project brief.
+
+In Week~2, I will apply this matching rule and check the resulting white-referenced features.
+
+\section{Conclusion}
+
+During the first week, I loaded and checked 442 subsamples covering six
+fruit varieties. The checks did not show missing values in the spectral
+channels or Brix column, duplicate files, or changes in Brix within a CSV.
+The plots also showed a clear difference in Brix values between mango and
+guava, some variation among the guava varieties, and strong correlations
+between several spectral channels. The raw channel readings have only weak
+correlations with Brix when all samples are considered together, so it will be
+important to look at the fruit types and varieties separately. I have also
+reviewed the available reference scans. The next step is to match these scans,
+prepare the corrected spectral features, and begin modelling in Week~2.
+
+\begin{ack}
+I am grateful to Prof.\ Nirav Bhatt for providing the dataset and project
+guidance. This internship is part of the Joint M.Sc.\ programme in Data
+Science and Artificial Intelligence between IIT Madras and the University of
+Bristol. All code for this week is available at
+\url{https://github.com/deveshattri/iitm-winter-internship}; the main EDA
+script is \texttt{eda.py}. No external funding was used for this weekly
+progress report.
+\end{ack}
+
+
+\end{document}
